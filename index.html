@@ -195,6 +195,9 @@ const Store={
     this.writing=false;
   }
 };
+const DOMINIO='@example.com';
+const aMail=u=>{u=u.trim().toLowerCase();return u.includes('@')?u:u+DOMINIO};
+const aUsuario=m=>(m||'').endsWith(DOMINIO)?m.slice(0,-DOMINIO.length):m;
 async function setSesion(s){sesion=s;esOrg=false;if(s&&sb){const {data}=await sb.rpc('es_organizador');esOrg=data===true}}
 
 /* ================= DATOS DE EJEMPLO ================= */
@@ -450,10 +453,13 @@ function sumarJugadores(nombres,eqId){
 const ACT={
   lock(){
     if(Store.modo!=='db'){if(ed()){try{sessionStorage.removeItem('org')}catch(e){}render();return}try{sessionStorage.setItem('org','1')}catch(e){}render();toast('Modo organizador (local)',false);return}
-    if(sesion){abrir(`<h2>Organizador</h2><p class="nota">Sesión iniciada como ${esc(sesion.user?.email)}${esOrg?'':' (este mail no está en la lista de organizadores)'}.</p><button class="danger mt" style="width:100%" data-act="salir">Cerrar sesión</button><button class="mt" style="width:100%" data-act="cerrar">Volver</button>`);return}
-    abrir(`<h2>Entrar como organizador</h2><p class="nota">Solo para quienes organizan. El resto ve todo en modo solo lectura.</p><form id="loginForm"><label for="lgMail">Mail</label><input id="lgMail" type="email" autocomplete="username" required><label for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" required><button class="pri mt" style="width:100%">Entrar</button></form>`);
-    $('#loginForm').addEventListener('submit',async ev=>{ev.preventDefault();const {data,error}=await sb.auth.signInWithPassword({email:$('#lgMail').value.trim(),password:$('#lgPass').value});
-      if(error)return toast('Mail o contraseña incorrectos',false);await setSesion(data.session);cerrar();render();toast(esOrg?'Modo organizador activado':'Ese mail no es organizador',false)})},
+    if(sesion){abrir(`<h2>Organizador</h2><p class="nota">Sesión iniciada como <b>${esc(aUsuario(sesion.user?.email))}</b>${esOrg?'':' (no está en la lista de organizadores)'}. La sesión queda guardada en este dispositivo.</p>
+      <form id="passForm"><label for="nuevaPass">Nueva contraseña</label><input id="nuevaPass" type="password" autocomplete="new-password" minlength="6" required><button class="mt" style="width:100%">Cambiar contraseña</button></form>
+      <button class="danger mt" style="width:100%" data-act="salir">Cerrar sesión</button><button class="mt" style="width:100%" data-act="cerrar">Volver</button>`);
+      $('#passForm').addEventListener('submit',async ev=>{ev.preventDefault();const {error}=await sb.auth.updateUser({password:$('#nuevaPass').value});toast(error?'No se pudo cambiar: '+(error.message||''):'Contraseña cambiada',false);if(!error)cerrar()});return}
+    abrir(`<h2>Entrar como organizador</h2><p class="nota">Solo para quienes organizan. El resto ve todo en modo solo lectura.</p><form id="loginForm"><label for="lgMail">Usuario</label><input id="lgMail" autocomplete="username" autocapitalize="none" placeholder="hernan o diego" required><label for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" required><button class="pri mt" style="width:100%">Entrar</button></form>`);
+    $('#loginForm').addEventListener('submit',async ev=>{ev.preventDefault();const {data,error}=await sb.auth.signInWithPassword({email:aMail($('#lgMail').value),password:$('#lgPass').value});
+      if(error)return toast('Usuario o contraseña incorrectos',false);await setSesion(data.session);cerrar();render();toast(esOrg?'Modo organizador activado':'Ese mail no es organizador',false)})},
   async salir(){await sb.auth.signOut();sesion=null;esOrg=false;cerrar();render();toast('Sesión cerrada',false)},
   cerrar,
   undo(){const p=undoStack.pop();if(!p)return;S=JSON.parse(p);Store.save(S);render();toast('Listo, deshecho',false)},
