@@ -120,8 +120,9 @@ a.wa.chico{min-height:40px;margin-top:8px;font-size:14px}
 .wa{background:#25d366;color:#0b2e17}
 /* nav */
 nav{position:fixed;left:0;right:0;bottom:0;background:#0f0f0f;border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom)}
-nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);padding:0}
+nav .wrap{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:0}
 nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 10px;color:var(--muted);text-decoration:none;font-size:12px;min-height:56px}
+nav a[hidden]{display:none}
 nav a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
 nav a.on{color:var(--acc)}
 /* sheet */
@@ -274,6 +275,8 @@ function render(){
   const a=document.activeElement;
   if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#main').contains(a)){pendRender=true;return}
   pendRender=false;
+  if(tab==='jugadores'&&!ed())tab='torneo';
+  const nj=document.querySelector('nav a[data-tab=jugadores]');if(nj)nj.hidden=!ed();
   document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.dataset.tab===tab));
   $('#lock').classList.toggle('on',ed());$('#navTorneo').textContent=ed()?'Ajustes':'Info';$('#lock').textContent=ed()?'Organizador ✓':'Organizador';
   const sy=$('#sync');sy.classList.toggle('live',Store.modo==='db');sy.querySelector('span').textContent=Store.modo==='db'?'En vivo para todos':'Solo en este dispositivo';
