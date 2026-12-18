@@ -31,6 +31,12 @@ create policy "todos leen" on public.torneo for select using (true);
 create policy "organizadores editan" on public.torneo for all to authenticated
   using (public.es_organizador()) with check (public.es_organizador());
 
+-- 3b) Permisos de la API (por si el proyecto no los da automáticamente)
+grant usage on schema public to anon, authenticated;
+grant select on public.torneo to anon, authenticated;
+grant insert, update on public.torneo to authenticated;
+grant execute on function public.es_organizador() to anon, authenticated;
+
 -- 4) Tiempo real (marcador en vivo en todos los celulares)
 do $$ begin
   alter publication supabase_realtime add table public.torneo;
