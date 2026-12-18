@@ -360,17 +360,28 @@ function stats(){
   const R=S.reglas,t={};S.equipos.forEach(e=>t[e.id]={e,pj:0,g:0,em:0,p:0,gf:0,gc:0,pts:0});
   const go={};
   S.historial.forEach(m=>{[['a','b'],['b','a']].forEach(([x,y])=>{const r=t[m[x]];if(!r)return;r.pj++;r.gf+=m['g'+x];r.gc+=m['g'+y];if(m['g'+x]>m['g'+y]){r.g++;r.pts+=+R.ptsG}else if(m.ga===m.gb){r.em++;r.pts+=+R.ptsE}else{r.p++;r.pts+=+R.ptsP}});
-    m.goles.forEach(g=>{if(!g.jug)return;const k=g.jug;go[k]=go[k]||{nombre:jug(k)?.nombre||g.nombre,n:0,eq:m[g.k]};go[k].n++})});
+    m.goles.forEach(g=>{if(!g.jug)return;const k=g.jug;go[k]=go[k]||{id:k,nombre:jug(k)?.nombre||g.nombre,n:0,eq:m[g.k]};go[k].n++})});
   const h2h=(x,y)=>{let d=0;S.historial.forEach(m=>{if(m.a===x&&m.b===y)d+=Math.sign(m.ga-m.gb);else if(m.a===y&&m.b===x)d+=Math.sign(m.gb-m.ga)});return d};
-  const tabla=Object.values(t).sort((a,b)=>b.pts-a.pts||(b.gf-b.gc)-(a.gf-a.gc)||b.gf-a.gf||h2h(b.e.id,a.e.id));
-  const gol=Object.values(go).sort((a,b)=>b.n-a.n||a.nombre.localeCompare(b.nombre));
+  const pen=id=>(S.penales||{})[id]||0;
+  const tabla=Object.values(t).sort((a,b)=>b.pts-a.pts||(b.gf-b.gc)-(a.gf-a.gc)||b.gf-a.gf||h2h(b.e.id,a.e.id)||pen(b.e.id)-pen(a.e.id));
+  const motivo=(a,b)=>a.pts!==b.pts?'puntos':(a.gf-a.gc)!==(b.gf-b.gc)?'diferencia de gol':a.gf!==b.gf?'goles a favor':h2h(a.e.id,b.e.id)?'resultado entre ellos':pen(a.e.id)!==pen(b.e.id)?'penales':'empate';
+  const gol=Object.values(go).sort((a,b)=>b.n-a.n||(S.penalGol===b.id)-(S.penalGol===a.id)||a.nombre.localeCompare(b.nombre));
   const valla=Object.values(t).filter(r=>r.pj).sort((a,b)=>a.gc/a.pj-b.gc/b.pj||b.pj-a.pj);
-  return {tabla,gol,valla};
+  const fin=(S.fixture||[]).length>0&&pendientes().length===0&&!S.partido;
+  return {tabla,gol,valla,motivo,fin};
+}
+function podioInfo(st){
+  const c=st.tabla.find(r=>r.pj),t=st.tabla;let campNota='',campEmp=[];
+  if(c&&t[1]&&t[1].pj){const m=st.motivo(t[0],t[1]);if(m==='empate'){campEmp=t.filter(x=>st.motivo(t[0],x)==='empate')}else if(m!=='puntos')campNota='Desempate: '+m}
+  const g=st.gol[0];let gEmp=[],gNota='';
+  if(g){const tied=st.gol.filter(x=>x.n===g.n);if(tied.length>1){if(tied.some(x=>x.id===S.penalGol))gNota='Ganó por penales';else gEmp=tied}}
+  return {c,campNota,campEmp,g,gEmp,gNota};
 }
 function textoPodio(st){
   const c=st.tabla.find(r=>r.pj),g=st.gol[0],v=st.valla[0];
-  const gs=g?st.gol.filter(x=>x.n===g.n).map(x=>x.nombre).join(' y '):'';
-  return `🏆 ${S.config.nombre}\nCampeón: ${c?c.e.nombre+` (${c.pts} puntos)`:'-'}\nGoleador: ${g?gs+` (${g.n} goles)`:'-'}\nValla menos vencida: ${v?v.e.nombre+` (${v.gc} goles en ${v.pj} partidos)`:'-'}`;
+  const P=podioInfo(st),gs=P.gEmp.length?P.gEmp.map(x=>x.nombre).join(' y ')+' (a definir por penales)':g?g.nombre:'';
+  const cs=P.campEmp.length?P.campEmp.map(x=>x.e.nombre).join(' y ')+' (a definir por penales)':c?c.e.nombre+` (${c.pts} puntos${P.campNota?', '+P.campNota.toLowerCase():''})`:'-';
+  return `🏆 ${S.config.nombre}\nCampeón: ${cs}\nGoleador: ${g?gs+` (${g.n} goles)`:'-'}\nValla menos vencida: ${v?v.e.nombre+` (${v.gc} goles en ${v.pj} partidos)`:'-'}`;
 }
 const textoTabla=st=>`📊 ${S.config.nombre}\n`+st.tabla.map((r,i)=>`${i+1}. ${r.e.nombre}: ${r.pts} pts (${r.g}G ${r.em}E ${r.p}P, ${r.gf}-${r.gc})`).join('\n')+(st.gol.length?`\n\n⚽ Goleadores\n`+st.gol.slice(0,5).map(x=>`${x.nombre}: ${x.n}`).join('\n'):'');
 const textoPartido=m=>{const A=eq(m.a)?.nombre||'?',B=eq(m.b)?.nombre||'?',ga=m.goles.filter(g=>g.k==='a').map(g=>g.nombre),gb=m.goles.filter(g=>g.k==='b').map(g=>g.nombre);return `⚽ ${A} ${m.ga} - ${m.gb} ${B}${ga.length||gb.length?`\nGoles: ${[...ga,...gb].join(', ')}`:''}`};
@@ -379,13 +390,17 @@ const textoEquipos=()=>`👕 *${S.config.nombre}* · Equipos\n${[fechaTxt(S.conf
 const shareBtns=(t,i)=>`<div class="share"><a class="wa" href="${waUrl(t)}" target="_blank" rel="noopener">Compartir por WhatsApp</a><button data-act="copiar" data-t="${esc(t)}">Copiar texto</button></div>`;
 function vTabla(){
   const st=stats(),c=st.tabla.find(r=>r.pj),g=st.gol[0],v=st.valla[0];
-  const gs=g?st.gol.filter(x=>x.n===g.n).map(x=>x.nombre).join(' y '):'';
+  const P=podioInfo(st),E=ed();
   let h=`<section class="card"><h2>Podio</h2><div class="podio">
-    <div class="pod camp"><small>Campeón</small><b>${c?esc(c.e.nombre):'—'}</b><span>${c?c.pts+' puntos':'Sin partidos'}</span></div>
-    <div class="pod"><small>Goleador</small><b>${g?esc(gs):'—'}</b><span>${g?g.n+(g.n===1?' gol':' goles'):'Sin goles'}</span></div>
+    <div class="pod camp"><small>Campeón</small><b>${P.campEmp.length?esc(P.campEmp.map(x=>x.e.nombre).join(' y ')):c?esc(c.e.nombre):'—'}</b><span>${P.campEmp.length?'Empatados en todo: penales':c?c.pts+' puntos'+(P.campNota?' · '+P.campNota:''):'Sin partidos'}</span></div>
+    <div class="pod"><small>Goleador</small><b>${P.gEmp.length?esc(P.gEmp.map(x=>x.nombre).join(' y ')):g?esc(g.nombre):'—'}</b><span>${g?g.n+(g.n===1?' gol':' goles')+(P.gEmp.length?' · empate: penales':P.gNota?' · '+P.gNota:''):'Sin goles'}</span></div>
     <div class="pod"><small>Valla menos vencida</small><b>${v?esc(v.e.nombre):'—'}</b><span>${v?`${v.gc} en ${v.pj} PJ`:'Sin partidos'}</span></div>
-  </div><p class="nota">Campeón: más puntos (desempata diferencia de gol, goles a favor y resultado entre ellos; si siguen iguales, penales). Valla: menos goles recibidos por partido jugado.</p>${shareBtns(textoPodio(st))}</section>`;
-  h+=`<section class="card"><h2>Tabla</h2><div class="scroll"><table><thead><tr><th>#</th><th>Equipo</th><th>Pts</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th></tr></thead><tbody>${st.tabla.map((r,i)=>`<tr><td>${i+1}</td><td><span class="tag" style="color:var(--ink)"><i class="dot" style="background:${col(r.e.color)}"></i>${esc(r.e.nombre)}</span></td><td><b>${r.pts}</b></td><td>${r.pj}</td><td>${r.g}</td><td>${r.em}</td><td>${r.p}</td><td>${r.gf-r.gc>0?'+':''}${r.gf-r.gc}</td></tr>`).join('')}</tbody></table></div>${shareBtns(textoTabla(st))}</section>`;
+  </div><p class="nota">Campeón: más puntos (desempata diferencia de gol, goles a favor y resultado entre ellos; si siguen iguales, penales). Valla: menos goles recibidos por partido jugado.</p>
+  ${E&&st.fin&&P.campEmp.length?`<div class="final card mt" style="margin-bottom:0"><b>Campeón por penales</b><p class="nota" style="margin:4px 0 8px">Después de patear, tocá el equipo que ganó.</p><div class="grid2">${P.campEmp.map(x=>`<button data-act="penCamp" data-id="${x.e.id}"><i class="dot" style="background:${col(x.e.color)}"></i>${esc(x.e.nombre)}</button>`).join('')}</div></div>`:''}
+  ${E&&st.fin&&P.gEmp.length?`<div class="final card mt" style="margin-bottom:0"><b>Goleador por penales</b><p class="nota" style="margin:4px 0 8px">Después de patear, tocá quién ganó.</p><div class="grid2">${P.gEmp.map(x=>`<button data-act="penGol" data-id="${x.id}">${esc(x.nombre)}</button>`).join('')}</div></div>`:''}
+  ${shareBtns(textoPodio(st))}</section>`;
+  h+=`<section class="card"><h2>Tabla</h2><div class="scroll"><table><thead><tr><th>#</th><th>Equipo</th><th>Pts</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>DG</th></tr></thead><tbody>${st.tabla.map((r,i)=>`<tr><td>${i+1}</td><td><span class="tag" style="color:var(--ink)"><i class="dot" style="background:${col(r.e.color)}"></i>${esc(r.e.nombre)}</span></td><td><b>${r.pts}</b></td><td>${r.pj}</td><td>${r.g}</td><td>${r.em}</td><td>${r.p}</td><td>${r.gf}</td><td>${r.gf-r.gc>0?'+':''}${r.gf-r.gc}</td></tr>`).join('')}</tbody></table></div>${(()=>{const L=[];st.tabla.forEach((r,i)=>{const n=st.tabla[i+1];if(!n||!r.pj||r.pts!==n.pts)return;const m=st.motivo(r,n);L.push(m==='empate'?`<b>${esc(r.e.nombre)}</b> y <b>${esc(n.e.nombre)}</b> están empatados en todo: se define por penales.`:`<b>${esc(r.e.nombre)}</b> queda arriba de <b>${esc(n.e.nombre)}</b> por ${m}.`)});return L.length?`<p class="nota" style="margin-top:10px"><b>Empates en puntos:</b><br>${L.join('<br>')}</p>`:''})()}
+  <p class="nota">Desempate: 1) diferencia de gol (DG), 2) goles a favor (GF), 3) resultado entre ellos, 4) penales.</p>${shareBtns(textoTabla(st))}</section>`;
   h+=`<section class="card"><h2>Goleadores</h2>${st.gol.length?`<ul class="lista">${st.gol.map((x,i)=>`<li><span>${i+1}. ${esc(x.nombre)}</span><span class="tag"><i class="dot" style="background:${col(eq(x.eq)?.color)}"></i>${esc(eq(x.eq)?.nombre||'')}</span><b class="cond" style="font-size:24px;min-width:28px;text-align:right">${x.n}</b></li>`).join('')}</ul>`:'<p class="muted">Todavía no hubo goles.</p>'}</section>`;
   h+=`<section class="card"><h2>Partidos · ${S.historial.length}</h2>${ed()&&S.historial.length&&!S.partido?`<button class="danger" style="width:100%;margin-bottom:8px" data-act="undoPartido">Deshacer último partido</button>`:''}<ul class="hist">${S.historial.slice().reverse().map((m,i)=>{const A=eq(m.a),B=eq(m.b);return `<li><div class="res"><i class="dot" style="background:${col(A?.color)}"></i><span>${esc(A?.nombre||'?')}</span><b>${m.ga} - ${m.gb}</b><span>${esc(B?.nombre||'?')}</span><i class="dot" style="background:${col(B?.color)}"></i></div><small>Partido ${nroFx(m.fx)||S.historial.length-i}${m.goles.filter(g=>g.jug).length?' · '+esc(m.goles.filter(g=>g.jug).map(g=>g.nombre).join(', ')):''}</small><a class="wa chico" href="${waUrl(textoPartido(m))}" target="_blank" rel="noopener">Compartir resultado por WhatsApp</a></li>`}).join('')||'<li class="muted">Todavía no se jugó ningún partido.</li>'}</ul></section>`;
   return h;
@@ -473,6 +488,8 @@ const ACT={
   /* partido */
   empezar(d){unlockAudio();if(S.partido)return;const f=(S.fixture||[]).find(x=>x.id===d.fx)||pendientes()[0];if(!f)return;const r=S.reglas,ms=Math.max(1,+r.minutos||7)*60000;
     commit('¡Arrancó el partido!',s=>{s.partido={id:uid(),fx:f.id,a:f.a,b:f.b,goles:[],min:+r.minutos,golesMax:Math.max(0,+r.goles||0),estado:'jugando',restante:ms,finEn:Date.now()+ms,motivo:null}});location.hash='partido';scrollTo?.(0,0)},
+  penCamp(d){commit('Campeón definido por penales',s=>{s.penales={[d.id]:1}})},
+  penGol(d){commit('Goleador definido por penales',s=>{s.penalGol=d.id})},
   armarFx(){commit('Fixture armado',s=>{s.fixture=armarFixture(s.equipos)})},
   playpause(){unlockAudio();commit(null,s=>{const p=s.partido;if(p.estado==='jugando'){p.restante=Math.max(0,p.finEn-Date.now());p.estado='pausa';p.finEn=null}else{p.finEn=Date.now()+p.restante;p.estado='jugando'}},false)},
   gol(d){unlockAudio();sheetGol(d.k)},
@@ -504,7 +521,7 @@ const ACT={
   borrarEq(d){if(S.partido&&[S.partido.a,S.partido.b].includes(d.id))return toast('Está jugando ahora, terminá el partido primero',false);
     const nm=eq(d.id)?.nombre;commit(`${nm} eliminado`,s=>{s.equipos=s.equipos.filter(e=>e.id!==d.id);s.fixture=(s.fixture||[]).filter(f=>(f.a!==d.id&&f.b!==d.id)||s.historial.some(m=>m.fx===f.id))});cerrar()},
   nuevo(d){abrir(`<h2>${d.m==='todo'?'Empezar de cero':'Borrar resultados'}</h2><p>${d.m==='todo'?'Se borran jugadores, equipos, partidos y goles. Quedan el nombre, la cancha y las reglas.':'Se borran los partidos y goles. Quedan los jugadores y los equipos.'}</p><div class="row mt"><button class="danger" data-act="nuevoOk" data-m="${d.m}">Sí, borrar</button><button data-act="cerrar">Cancelar</button></div><p class="nota">Después del borrado podés tocar Deshacer por unos segundos.</p>`)},
-  nuevoOk(d){cerrar();commit('Torneo reiniciado',s=>{s.historial=[];s.partido=null;if(d.m==='todo'){s.jugadores=[];s.equipos=[];s.fixture=[]}else s.fixture=armarFixture(s.equipos)})}
+  nuevoOk(d){cerrar();commit('Torneo reiniciado',s=>{s.historial=[];s.partido=null;s.penales={};s.penalGol=null;if(d.m==='todo'){s.jugadores=[];s.equipos=[];s.fixture=[]}else s.fixture=armarFixture(s.equipos)})}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(b.tagName==='BUTTON'&&b.form)return;const f=ACT[b.dataset.act];if(f){if(b.tagName==='A')e.preventDefault();f(b.dataset,b)}});
 document.addEventListener('change',e=>{const el=e.target;
