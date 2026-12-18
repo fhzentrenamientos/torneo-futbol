@@ -497,8 +497,9 @@ const ACT={
     commit(`Gol de ${d.j?jug(d.j)?.nombre:'en contra'} para ${T.nombre}`,s=>{const p=s.partido;p.goles.push({k:d.k,jug:d.j||null,nombre:d.j?jug(d.j)?.nombre:'En contra / sin asignar'});
       if(p.golesMax&&gl(p,d.k)>=p.golesMax){p.restante=rest(p);p.estado='final';p.motivo='goles';p.finEn=null}});vibrar(200);if(S.partido.estado==='final')pito(2)},
   undoGol(){commit('Gol deshecho',s=>{const p=s.partido;p.goles.pop();if(p.estado==='final'&&p.motivo==='goles'){p.estado='pausa';p.motivo=null}},false)},
-  terminar(){abrir(`<h2>Opciones del partido</h2><div class="row" style="flex-direction:column;align-items:stretch"><button data-act="masMin">Sumar 1 minuto</button><button class="pri" data-act="finAhora">Terminar ahora</button><button class="danger" data-act="cancelarP">Cancelar partido (no cuenta)</button><button data-act="cerrar">Volver</button></div>`)},
+  terminar(){abrir(`<h2>Opciones del partido</h2><div class="row" style="flex-direction:column;align-items:stretch"><div class="row"><button data-act="menosMin">− Restar 1 minuto</button><button data-act="masMin">+ Sumar 1 minuto</button></div><button class="pri" data-act="finAhora">Terminar ahora</button><button class="danger" data-act="cancelarP">Cancelar partido (no cuenta)</button><button data-act="cerrar">Volver</button></div>`)},
   masMin(){cerrar();commit('+1 minuto',s=>{const p=s.partido;if(p.estado==='jugando')p.finEn+=60000;else{p.restante=(p.restante||0)+60000;p.estado='pausa';p.motivo=null}})},
+  menosMin(){cerrar();commit('−1 minuto',s=>{const p=s.partido;if(p.estado==='jugando')p.finEn=Math.max(Date.now(),p.finEn-60000);else p.restante=Math.max(0,(p.restante||0)-60000)})},
   finAhora(){cerrar();commit(null,s=>{const p=s.partido;p.restante=rest(p);p.estado='final';p.motivo='manual';p.finEn=null})},
   cancelarP(){cerrar();commit('Partido cancelado',s=>{s.partido=null})},
   guardar(){const p=S.partido,ga=gl(p,'a'),gb=gl(p,'b');const w=ga>gb?p.a:gb>ga?p.b:null;
